@@ -383,10 +383,21 @@ public class DccHandler implements Closeable {
 		checkNotNull(destination, "Destination file cannot be null");
 		checkArgument(pendingTransfer.position >= 0, "Start position %s must be positive", pendingTransfer.position);
 
+		if (shuttingDown) {
+			FileTransferStatus fileTransferStatus = new FileTransferStatus(0, pendingTransfer.position);
+			fileTransferStatus.exception = new DccException(DccException.Reason.FILE_TRANSFER_CANCELLED,
+					pendingTransfer.event.getUser(), "Transfer " + pendingTransfer.event + " canceled due to bot shutting down");
+			bot.getConfiguration().getListenerManager()
+					.onEvent(new FileTransferCompleteEvent(bot, fileTransferStatus, pendingTransfer.event.getUser(),
+							pendingTransfer.event.getSafeFilename(), null, pendingTransfer.event.getPort(),
+							pendingTransfer.event.getFilesize(), pendingTransfer.event.isPassive(), false));
+			return null;
+		}
+
 		ReceiveFileTransfer receiveFileTransfer = bot.getConfiguration().getBotFactory().createReceiveFileTransfer(bot,
 				this, pendingTransfer, destination);
 
-		activeSendTransfers.submit(() -> {
+		activeReceiveTransfers.submit(() -> {
 			receiveFileTransfer.transfer();
 		});
 
@@ -622,16 +633,18 @@ public class DccHandler implements Closeable {
 			// Use any free port.
 			sc.socket().bind(new InetSocketAddress(address, 0));
 		else {
+			boolean bound = false;
 			for (int currentPort : dccPorts)
 				try {
 					sc.socket().bind(new InetSocketAddress(address, currentPort));
 					// Found a port number we could use.
+					bound = true;
 					break;
 				} catch (Exception e) {
 					// Do nothing; go round and try another port.
 					log.debug("Failed to create server socket on port " + currentPort + ", trying next one", e);
 				}
-			if (sc == null) {
+			if (!bound) {
 				// No ports could be used.
 				FileTransferStatus fileTransferStatus = new FileTransferStatus(0, 0);
 				fileTransferStatus.exception = new DccException(DccException.Reason.DCC_PORTS_IN_USE, user,
