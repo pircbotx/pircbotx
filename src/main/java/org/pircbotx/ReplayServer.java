@@ -83,7 +83,7 @@ public class ReplayServer {
 	}
 
 	/**
-	 * Run all listeners in main thread and seperately queue events
+	 * Run all listeners in main thread and separately queue events
 	 */
 	@RequiredArgsConstructor
 	@Slf4j
